@@ -10,7 +10,10 @@ import net.minecraft.world.entity.player.Player;
 public final class ClientEmissionState {
     private static final UUID TARGET_UUID =
             UUID.fromString("76560887-f541-4096-a6a7-ebf90150e0f0");
-    private static final double SMOOTHING_SECONDS = 0.20;
+    // Brightness 0 = full glow. Glow switches on quickly when it gets dark (cave entry)
+    // and fades out a bit slower when it gets bright, which looks more natural.
+    private static final double DARKEN_SECONDS = 0.15;
+    private static final double BRIGHTEN_SECONDS = 0.35;
 
     // 0 = full emission; 1 = normal/non-emissive skin.
     private static volatile float brightness = 1.0F;
@@ -49,7 +52,8 @@ public final class ClientEmissionState {
             }
         }
 
-        double alpha = 1.0 - Math.exp(-elapsed / SMOOTHING_SECONDS);
+        double tau = targetBrightness < brightness ? DARKEN_SECONDS : BRIGHTEN_SECONDS;
+        double alpha = 1.0 - Math.exp(-elapsed / tau);
         brightness = clamp01((float) (brightness
                 + (targetBrightness - brightness) * alpha));
     }

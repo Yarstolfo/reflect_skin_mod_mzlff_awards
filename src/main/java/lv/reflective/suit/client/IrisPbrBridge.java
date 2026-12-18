@@ -8,6 +8,9 @@ import net.minecraft.client.renderer.texture.SimpleTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.InputStream;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -19,6 +22,7 @@ import java.lang.reflect.Proxy;
  * dependency while registering a loader for the skin's exact SimpleTexture.
  */
 public final class IrisPbrBridge {
+    private static final Logger LOGGER = LoggerFactory.getLogger("reflective_suit");
     private static final String TARGET_NAMESPACE = "reflective_suit";
     private static final String TARGET_PATH = "textures/skin_00.png";
 
@@ -61,7 +65,13 @@ public final class IrisPbrBridge {
                     return null;
                 }
 
-                loadTargetMaps(location, resources, consumer, consumerType);
+                try {
+                    loadTargetMaps(location, resources, consumer, consumerType);
+                } catch (Exception exception) {
+                    // Keep the skin usable: fall back to the static maps instead of failing the reload.
+                    LOGGER.warn("Dynamic PBR maps failed, using static maps", exception);
+                    invokeFallback(fallbackLoader, base, resources, consumer);
+                }
                 return null;
             };
 
@@ -71,8 +81,9 @@ public final class IrisPbrBridge {
                     .invoke(registry, SimpleTexture.class, loader);
         } catch (ClassNotFoundException ignored) {
             // Iris is not installed; the mod remains safe to run without it.
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Could not register the Iris PBR loader", exception);
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            // Iris API changed or is incompatible: the mod is cosmetic, never crash the client.
+            LOGGER.warn("Could not register the Iris PBR loader; glow disabled", exception);
         }
     }
 

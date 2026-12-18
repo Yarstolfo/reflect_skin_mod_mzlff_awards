@@ -40,7 +40,7 @@ public final class DynamicSpecularMap {
         }
 
         float t = clamp01(brightness);
-        if (Float.isFinite(lastApplied) && Math.abs(lastApplied - t) < 1.0F / 4096.0F) {
+        if (Float.isFinite(lastApplied) && Math.abs(lastApplied - t) < 1.0F / 254.0F) {
             return;
         }
 
