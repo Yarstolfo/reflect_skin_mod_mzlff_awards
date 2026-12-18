@@ -56,7 +56,7 @@ tasks.named("processResources") {
         // Remove legacy 2-digit resources from the processed output. The source
         // files remain untouched in Git; only 3-digit 8-bit blend levels ship.
         textureOutput.eachFile { file ->
-            if (file.name ==~ /skin_\\d+(_n|_s)?\\.png/) {
+            if (file.name ==~ /skin_\d+(_n|_s)?\.png/) {
                 file.delete()
             }
         }
