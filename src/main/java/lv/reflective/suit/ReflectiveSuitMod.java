@@ -20,8 +20,9 @@ public final class ReflectiveSuitMod implements ModInitializer {
     private static final double SMOOTHING_SECONDS = 0.20;
     private static final double SEND_EPSILON = 1.0 / 1024.0;
 
-    private static float smoothedEmission = 0.0F;
-    private static float lastSentEmission = -1.0F;
+    // 0 = dark surroundings (bright/emissive suit); 1 = bright surroundings (standard skin).
+    private static float smoothedBrightness = 1.0F;
+    private static float lastSentBrightness = -1.0F;
     private static long lastUpdateNanos;
     private static long tickCounter;
 
@@ -30,11 +31,11 @@ public final class ReflectiveSuitMod implements ModInitializer {
         PayloadTypeRegistry.clientboundPlay().register(
                 EmissionPayload.TYPE, EmissionPayload.STREAM_CODEC);
 
-        ServerTickEvents.END_SERVER_TICK.register(server -> tick(server));
+        ServerTickEvents.END_SERVER_TICK.register(ReflectiveSuitMod::tick);
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
                 ServerPlayNetworking.send(handler.player,
-                        new EmissionPayload(smoothedEmission)));
+                        new EmissionPayload(smoothedBrightness)));
     }
 
     private static void tick(net.minecraft.server.MinecraftServer server) {
@@ -45,28 +46,26 @@ public final class ReflectiveSuitMod implements ModInitializer {
                 : Math.max(0.0, Math.min(0.25, (now - lastUpdateNanos) / 1_000_000_000.0));
         lastUpdateNanos = now;
 
-        if (target == null) {
-            smoothedEmission = approach(smoothedEmission, 0.0F, elapsed);
-        } else {
+        float targetBrightness = 1.0F;
+        if (target != null) {
             ServerLevel level = target.level();
             BlockPos samplePos = BlockPos.containing(
                     target.getX(),
                     target.getY() + target.getBbHeight() * 0.5,
                     target.getZ());
 
-            // Vanilla effective brightness combines block light with sky light
-            // after the world's sky-darkening factor. No clock/time-of-day test.
+            // Vanilla effective brightness combines block light with sky light.
             int light = level.getRawBrightness(samplePos, level.getSkyDarken());
-            float normalizedLight = Math.max(0, Math.min(15, light)) / 15.0F;
-            float targetEmission = 1.0F - normalizedLight;
-            smoothedEmission = approach(smoothedEmission, targetEmission, elapsed);
+            targetBrightness = Math.max(0, Math.min(15, light)) / 15.0F;
         }
 
+        smoothedBrightness = approach(smoothedBrightness, targetBrightness, elapsed);
+
         tickCounter++;
-        if (Math.abs(smoothedEmission - lastSentEmission) >= SEND_EPSILON
+        if (Math.abs(smoothedBrightness - lastSentBrightness) >= SEND_EPSILON
                 || tickCounter % 20L == 0L) {
-            broadcast(server, smoothedEmission);
-            lastSentEmission = smoothedEmission;
+            broadcast(server, smoothedBrightness);
+            lastSentBrightness = smoothedBrightness;
         }
     }
 
