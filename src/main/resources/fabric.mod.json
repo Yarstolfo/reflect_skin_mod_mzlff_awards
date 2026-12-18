@@ -3,12 +3,17 @@
   "id": "reflective_suit",
   "version": "${version}",
   "name": "Reflective Suit Skin",
-  "description": "Подменяет скин одного UUID на встроенный ресурсный скин с LabPBR-картами (серебряный костюм), чтобы Iris применял PBR.",
+  "description": "Server-synchronized light-responsive LabPBR skin.",
   "authors": ["owner"],
-  "environment": "client",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["lv.reflective.suit.ReflectiveSuitMod"],
+    "client": ["lv.reflective.suit.client.ReflectiveSuitClient"]
+  },
   "mixins": ["reflective_suit.mixins.json"],
   "depends": {
     "fabricloader": ">=0.19.5",
+    "fabric-api": ">=0.168.0",
     "minecraft": ">=26.3 <26.4",
     "java": ">=25"
   }
