@@ -28,8 +28,7 @@ processResources {
 // 32 matching base/normal resource names only in the build output.
 tasks.named("processResources") {
     doLast {
-        File textureOutput = destinationDirectory.get()
-                .dir("assets/reflective_suit/textures").asFile
+        File textureOutput = new File(destinationDir, "assets/reflective_suit/textures")
         File baseSkin = new File(textureOutput, "skin.png")
         File baseNormal = new File(textureOutput, "skin_n.png")
 
