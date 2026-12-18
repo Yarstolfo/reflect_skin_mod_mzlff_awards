@@ -2,14 +2,14 @@ package lv.reflective.suit.client;
 
 import java.util.UUID;
 
+import lv.reflective.suit.SuitConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 
 /** Client-local light sampling (block + time-adjusted sky) and smoothing for the target player's skin. */
 public final class ClientEmissionState {
-    private static final UUID TARGET_UUID =
-            UUID.fromString("76560887-f541-4096-a6a7-ebf90150e0f0");
+    private static final UUID TARGET_UUID = SuitConstants.TARGET_UUID;
     // Brightness 0 = full glow. Glow switches on quickly when it gets dark (cave entry)
     // and fades out a bit slower when it gets bright, which looks more natural.
     private static final double DARKEN_SECONDS = 0.15;
@@ -19,11 +19,24 @@ public final class ClientEmissionState {
     private static volatile float brightness = 1.0F;
     private static long lastUpdateNanos;
 
+    // Light level (0..15) reported by the server; -1 = no server data (mod not on the server).
+    private static volatile int serverLight = -1;
+
     private ClientEmissionState() {
     }
 
     public static float get() {
         return brightness;
+    }
+
+    public static void setServerLight(UUID player, int light) {
+        if (TARGET_UUID.equals(player)) {
+            serverLight = Math.max(0, Math.min(15, light));
+        }
+    }
+
+    public static void clearServerLight() {
+        serverLight = -1;
     }
 
     public static void tick(Minecraft client) {
@@ -38,15 +51,17 @@ public final class ClientEmissionState {
         if (client.level != null) {
             for (Player player : client.level.players()) {
                 if (player.getUUID().equals(TARGET_UUID)) {
-                    BlockPos samplePos = BlockPos.containing(
-                            player.getX(),
-                            player.getY() + player.getBbHeight() * 0.5,
-                            player.getZ());
-
-                    // Raw sky light is adjusted for time of day and weather here.
-                    int effectiveLight = client.level.getRawBrightness(
-                            samplePos, client.level.getSkyDarken());
-                    targetBrightness = Math.max(0, Math.min(15, effectiveLight)) / 15.0F;
+                    int light = serverLight;
+                    if (light < 0) {
+                        // No server data: sample locally (client-only install).
+                        BlockPos samplePos = BlockPos.containing(
+                                player.getX(),
+                                player.getY() + player.getBbHeight() * 0.5,
+                                player.getZ());
+                        light = client.level.getRawBrightness(
+                                samplePos, client.level.getSkyDarken());
+                    }
+                    targetBrightness = Math.max(0, Math.min(15, light)) / 15.0F;
                     break;
                 }
             }

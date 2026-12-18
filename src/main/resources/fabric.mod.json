@@ -3,10 +3,11 @@
   "id": "reflective_suit",
   "version": "${version}",
   "name": "Reflective Suit Skin",
-  "description": "Client-only light-responsive LabPBR skin.",
+  "description": "Light-responsive LabPBR skin. Server part syncs light to all clients.",
   "authors": ["owner"],
-  "environment": "client",
+  "environment": "*",
   "entrypoints": {
+    "main": ["lv.reflective.suit.ReflectiveSuitMod"],
     "client": ["lv.reflective.suit.client.ReflectiveSuitClient"]
   },
   "mixins": ["reflective_suit.mixins.json"],
