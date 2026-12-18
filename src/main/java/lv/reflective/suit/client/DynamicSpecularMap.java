@@ -3,11 +3,7 @@ package lv.reflective.suit.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 
-/**
- * Owns the live LabPBR specular map supplied to Iris for the target skin.
- * The endpoint images are retained as CPU-side pixels; only the live GPU
- * texture is uploaded when the server coefficient changes.
- */
+/** Runtime pixelwise LabPBR alpha blend backed by one live GPU texture. */
 public final class DynamicSpecularMap {
     private static int[] darkPixels;
     private static int[] brightPixels;
@@ -48,11 +44,15 @@ public final class DynamicSpecularMap {
             return;
         }
 
-        NativeImage output = texture.getPixels();
-        if (output.isClosed() || output.getWidth() != width || output.getHeight() != height) {
-            texture = null;
-            darkPixels = null;
-            brightPixels = null;
+        NativeImage output;
+        try {
+            output = texture.getPixels();
+            if (output.isClosed() || output.getWidth() != width || output.getHeight() != height) {
+                clearClosedTexture();
+                return;
+            }
+        } catch (IllegalStateException closedByIris) {
+            clearClosedTexture();
             return;
         }
 
@@ -65,14 +65,20 @@ public final class DynamicSpecularMap {
                 int brightEmission = bright >>> 24;
                 int emission = Math.round(darkEmission + (brightEmission - darkEmission) * t);
 
-                // Keep RGB (smoothness, F0 and porosity) from the dark endpoint.
-                // LabPBR emission is encoded in the alpha channel.
+                // LabPBR emissive strength is in alpha; preserve RGB material data.
                 output.setPixel(x, y, (dark & 0x00FFFFFF) | (emission << 24));
             }
         }
 
         texture.upload();
         lastApplied = t;
+    }
+
+    private static void clearClosedTexture() {
+        texture = null;
+        darkPixels = null;
+        brightPixels = null;
+        lastApplied = Float.NaN;
     }
 
     private static float clamp01(float value) {
