@@ -18,9 +18,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * For one UUID, selects one of 32 LabPBR emission maps.
- * Low local light produces strong white emission; bright surroundings retain
- * the original grey appearance. The selected light level is temporally smoothed.
+ * Selects one of 256 precomputed pixel-wise blends of the two LabPBR endpoint
+ * emission maps. Darkness approaches the fully emissive map; bright local
+ * lighting approaches the non-emissive map. The response is temporally smoothed.
  */
 @Mixin(PlayerInfo.class)
 public abstract class PlayerInfoMixin {
@@ -30,7 +30,7 @@ public abstract class PlayerInfoMixin {
             UUID.fromString("76560887-f541-4096-a6a7-ebf90150e0f0");
 
     @Unique
-    private static final int REFLECTIVE_SUIT_VARIANT_COUNT = 32;
+    private static final int REFLECTIVE_SUIT_BLEND_LEVELS = 256;
 
     @Unique
     private static final ClientAsset.ResourceTexture[] REFLECTIVE_SUIT_VARIANTS =
@@ -56,18 +56,18 @@ public abstract class PlayerInfoMixin {
         }
 
         PlayerSkin original = cir.getReturnValue();
-        int variant = reflectiveSuit$variant();
+        int blendLevel = reflectiveSuit$blendLevel();
         cir.setReturnValue(new PlayerSkin(
-                REFLECTIVE_SUIT_VARIANTS[variant],
+                REFLECTIVE_SUIT_VARIANTS[blendLevel],
                 original.cape(), original.elytra(), original.model(), original.secure()));
     }
 
     @Unique
     private static ClientAsset.ResourceTexture[] reflectiveSuit$createVariants() {
         ClientAsset.ResourceTexture[] variants =
-                new ClientAsset.ResourceTexture[REFLECTIVE_SUIT_VARIANT_COUNT];
+                new ClientAsset.ResourceTexture[REFLECTIVE_SUIT_BLEND_LEVELS];
         for (int i = 0; i < variants.length; i++) {
-            String path = String.format(java.util.Locale.ROOT, "skin_%02d", i);
+            String path = String.format(java.util.Locale.ROOT, "skin_%03d", i);
             variants[i] = new ClientAsset.ResourceTexture(
                     Identifier.fromNamespaceAndPath("reflective_suit", path));
         }
@@ -75,24 +75,22 @@ public abstract class PlayerInfoMixin {
     }
 
     /**
-     * getRawBrightness combines block light with sky light after sky-darkening.
-     * This is intentionally based on local brightness, not the clock: a dark
-     * room stays emissive during daytime, while a lit room can suppress emission.
+     * Samples effective local brightness, including block light and sky light
+     * after weather/time sky-darkening. A dark room remains emissive during
+     * daytime, while a brightly lit interior suppresses emission.
      */
     @Unique
-    private static int reflectiveSuit$variant() {
+    private static int reflectiveSuit$blendLevel() {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) {
-            return REFLECTIVE_SUIT_VARIANT_COUNT - 1;
+            return REFLECTIVE_SUIT_BLEND_LEVELS - 1;
         }
 
         Player player = level.getPlayerByUUID(REFLECTIVE_SUIT_UUID);
         if (player == null) {
-            return REFLECTIVE_SUIT_VARIANT_COUNT - 1;
+            return REFLECTIVE_SUIT_BLEND_LEVELS - 1;
         }
 
-        // Sample near the player's body rather than at eye height, where a
-        // skylight/window can make an otherwise dark room look artificially bright.
         BlockPos pos = BlockPos.containing(
                 player.getX(), player.getY() + player.getBbHeight() * 0.5, player.getZ());
         int targetLight = level.getRawBrightness(pos, level.getSkyDarken());
@@ -111,10 +109,9 @@ public abstract class PlayerInfoMixin {
         reflectiveSuit$lastUpdateNanos = now;
 
         float normalized = reflectiveSuit$smoothedLight / 15.0F;
-        // Smoothstep eases the response near both ends while retaining all 32
-        // LabPBR levels in the middle of the range.
+        // Smoothstep avoids abrupt changes near darkness and full daylight.
         float eased = normalized * normalized * (3.0F - 2.0F * normalized);
-        int variant = Math.round(eased * (REFLECTIVE_SUIT_VARIANT_COUNT - 1));
-        return Math.max(0, Math.min(REFLECTIVE_SUIT_VARIANT_COUNT - 1, variant));
+        return Math.max(0, Math.min(255,
+                Math.round(eased * (REFLECTIVE_SUIT_BLEND_LEVELS - 1))));
     }
 }
