@@ -7,7 +7,6 @@ import net.minecraft.client.renderer.texture.ReloadableTexture;
 import net.minecraft.client.renderer.texture.SimpleTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,35 +16,53 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
-/**
- * Optional Iris integration. Reflection keeps Iris an optional runtime
- * dependency while registering a loader for the skin's exact SimpleTexture.
- */
+/** Optional Iris integration. Registers against the concrete texture classes Iris looks up. */
 public final class IrisPbrBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger("reflective_suit");
     private static final String TARGET_NAMESPACE = "reflective_suit";
     private static final String TARGET_PATH = "textures/skin_00.png";
+    private static volatile Object registry;
+    private static volatile Class<?> loaderType;
+    private static volatile Class<?> consumerType;
+    private static volatile Object fallbackLoader;
 
-    private IrisPbrBridge() {
-    }
+    private IrisPbrBridge() {}
 
     public static void register() {
         try {
             Class<?> registryType = Class.forName(
                     "net.irisshaders.iris.pbr.loader.PBRTextureLoaderRegistry");
-            Class<?> loaderType = Class.forName(
-                    "net.irisshaders.iris.pbr.loader.PBRTextureLoader");
-            Class<?> consumerType = Class.forName(
+            loaderType = Class.forName("net.irisshaders.iris.pbr.loader.PBRTextureLoader");
+            consumerType = Class.forName(
                     "net.irisshaders.iris.pbr.loader.PBRTextureLoader$PBRTextureConsumer");
-
-            Object registry = registryType.getField("INSTANCE").get(null);
+            registry = registryType.getField("INSTANCE").get(null);
             Method getLoader = registryType.getMethod("getLoader", Class.class);
-            Object fallbackLoader = getLoader.invoke(registry, SimpleTexture.class);
+            fallbackLoader = getLoader.invoke(registry, SimpleTexture.class);
+            registerTextureClass(SimpleTexture.class);
+            LOGGER.info("Iris PBR bridge initialized; waiting for the concrete suit texture class");
+        } catch (ClassNotFoundException missing) {
+            LOGGER.warn("Iris PBR classes not found ({}): the suit will have no glow", missing.getMessage());
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            LOGGER.warn("Could not initialize the Iris PBR bridge; glow disabled", exception);
+        }
+    }
 
+    /**
+     * Iris 1.12 resolves loaders by exact runtime class, not by superclass.
+     * TextureManagerMixin calls this as soon as the real texture object is obtained.
+     */
+    public static void registerTextureClass(Class<?> textureClass) {
+        Object currentRegistry = registry;
+        Class<?> currentLoaderType = loaderType;
+        if (currentRegistry == null || currentLoaderType == null
+                || textureClass == null || !AbstractTexture.class.isAssignableFrom(textureClass)) {
+            return;
+        }
+        try {
             InvocationHandler handler = (proxy, method, args) -> {
                 if (method.getDeclaringClass() == Object.class) {
                     return switch (method.getName()) {
-                        case "toString" -> "ReflectiveSuitIrisPbrLoader";
+                        case "toString" -> "ReflectiveSuitIrisPbrLoader[" + textureClass.getName() + "]";
                         case "hashCode" -> System.identityHashCode(proxy);
                         case "equals" -> proxy == args[0];
                         default -> null;
@@ -54,38 +71,41 @@ public final class IrisPbrBridge {
                 if (!method.getName().equals("load") || args == null || args.length != 3) {
                     return null;
                 }
-
-                SimpleTexture base = (SimpleTexture) args[0];
+                AbstractTexture base = (AbstractTexture) args[0];
                 ResourceManager resources = (ResourceManager) args[1];
                 Object consumer = args[2];
-                Identifier location = ((ReloadableTexture) base).resourceId();
 
+                if (!(base instanceof ReloadableTexture reloadable)) {
+                    return null;
+                }
+                Identifier location = reloadable.resourceId();
                 if (!isTarget(location)) {
-                    invokeFallback(fallbackLoader, base, resources, consumer);
+                    if (base instanceof SimpleTexture simple) {
+                        invokeFallback(fallbackLoader, simple, resources, consumer);
+                    }
                     return null;
                 }
 
-                LOGGER.info("Iris requested PBR maps for {}", location);
+                LOGGER.info("Iris requested PBR maps for {} (texture class {})",
+                        location, base.getClass().getName());
                 try {
                     loadTargetMaps(location, resources, consumer, consumerType);
                 } catch (Exception exception) {
-                    // Keep the skin usable: fall back to the static maps instead of failing the reload.
                     LOGGER.warn("Dynamic PBR maps failed, using static maps", exception);
-                    invokeFallback(fallbackLoader, base, resources, consumer);
+                    if (base instanceof SimpleTexture simple) {
+                        invokeFallback(fallbackLoader, simple, resources, consumer);
+                    }
                 }
                 return null;
             };
 
             Object loader = Proxy.newProxyInstance(
-                    loaderType.getClassLoader(), new Class<?>[]{loaderType}, handler);
-            registryType.getMethod("register", Class.class, loaderType)
-                    .invoke(registry, SimpleTexture.class, loader);
-            LOGGER.info("Iris PBR loader registered; glow requires a LabPBR shader pack");
-        } catch (ClassNotFoundException missing) {
-            LOGGER.warn("Iris PBR classes not found ({}): the suit will have no glow", missing.getMessage());
+                    currentLoaderType.getClassLoader(), new Class<?>[]{currentLoaderType}, handler);
+            currentRegistry.getClass().getMethod("register", Class.class, currentLoaderType)
+                    .invoke(currentRegistry, textureClass, loader);
+            LOGGER.info("Registered Iris PBR loader for texture class {}", textureClass.getName());
         } catch (ReflectiveOperationException | RuntimeException exception) {
-            // Iris API changed or is incompatible: the mod is cosmetic, never crash the client.
-            LOGGER.warn("Could not register the Iris PBR loader; glow disabled", exception);
+            LOGGER.warn("Could not register Iris PBR loader for {}", textureClass.getName(), exception);
         }
     }
 
@@ -97,12 +117,9 @@ public final class IrisPbrBridge {
     private static void invokeFallback(
             Object fallback, SimpleTexture base, ResourceManager resources, Object consumer)
             throws ReflectiveOperationException {
-        if (fallback == null) {
-            return;
-        }
+        if (fallback == null) return;
         Method load = fallback.getClass().getMethod(
-                "load", SimpleTexture.class, ResourceManager.class,
-                Class.forName("net.irisshaders.iris.pbr.loader.PBRTextureLoader$PBRTextureConsumer"));
+                "load", SimpleTexture.class, ResourceManager.class, consumerType);
         try {
             load.invoke(fallback, base, resources, consumer);
         } catch (InvocationTargetException exception) {
@@ -113,14 +130,10 @@ public final class IrisPbrBridge {
     private static void loadTargetMaps(
             Identifier base, ResourceManager resources, Object consumer, Class<?> consumerType)
             throws Exception {
-        Identifier normalId = withSuffix(base, "_n");
-        Identifier darkId = withSuffix(base, "_s");
-        Identifier brightId = Identifier.fromNamespaceAndPath(
-                TARGET_NAMESPACE, "textures/skin_31_s.png");
-
-        NativeImage normalImage = read(resources, normalId);
-        NativeImage darkImage = read(resources, darkId);
-        NativeImage brightImage = read(resources, brightId);
+        NativeImage normalImage = read(resources, withSuffix(base, "_n"));
+        NativeImage darkImage = read(resources, withSuffix(base, "_s"));
+        NativeImage brightImage = read(resources,
+                Identifier.fromNamespaceAndPath(TARGET_NAMESPACE, "textures/skin_31_s.png"));
         boolean handedOffNormal = false;
         try {
             DynamicTexture normalTexture = new DynamicTexture(
@@ -128,7 +141,6 @@ public final class IrisPbrBridge {
             consumerType.getMethod("acceptNormalTexture", AbstractTexture.class)
                     .invoke(consumer, normalTexture);
             handedOffNormal = true;
-
             DynamicTexture specularTexture = DynamicSpecularMap.create(
                     darkImage, brightImage, ClientEmissionState.get());
             consumerType.getMethod("acceptSpecularTexture", AbstractTexture.class)
@@ -136,15 +148,9 @@ public final class IrisPbrBridge {
         } catch (InvocationTargetException exception) {
             throw unwrap(exception);
         } finally {
-            if (!handedOffNormal && !normalImage.isClosed()) {
-                normalImage.close();
-            }
-            if (!darkImage.isClosed()) {
-                darkImage.close();
-            }
-            if (!brightImage.isClosed()) {
-                brightImage.close();
-            }
+            if (!handedOffNormal && !normalImage.isClosed()) normalImage.close();
+            if (!darkImage.isClosed()) darkImage.close();
+            if (!brightImage.isClosed()) brightImage.close();
         }
     }
 
@@ -165,9 +171,7 @@ public final class IrisPbrBridge {
 
     private static ReflectiveOperationException unwrap(InvocationTargetException exception) {
         Throwable cause = exception.getCause();
-        if (cause instanceof ReflectiveOperationException reflective) {
-            return reflective;
-        }
+        if (cause instanceof ReflectiveOperationException reflective) return reflective;
         return new ReflectiveOperationException("Iris PBR loader invocation failed", cause);
     }
 }
