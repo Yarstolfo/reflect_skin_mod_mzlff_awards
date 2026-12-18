@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "lv.reflective.suit.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["PlayerInfoMixin", "AbstractClientPlayerMixin"],
+  "client": ["PlayerInfoMixin", "AbstractClientPlayerMixin", "TextureManagerMixin"],
   "injectors": { "defaultRequire": 1 }
 }
