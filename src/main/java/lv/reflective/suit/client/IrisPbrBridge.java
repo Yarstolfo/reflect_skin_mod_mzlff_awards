@@ -65,6 +65,7 @@ public final class IrisPbrBridge {
                     return null;
                 }
 
+                LOGGER.info("Iris requested PBR maps for {}", location);
                 try {
                     loadTargetMaps(location, resources, consumer, consumerType);
                 } catch (Exception exception) {
@@ -79,8 +80,10 @@ public final class IrisPbrBridge {
                     loaderType.getClassLoader(), new Class<?>[]{loaderType}, handler);
             registryType.getMethod("register", Class.class, loaderType)
                     .invoke(registry, SimpleTexture.class, loader);
-        } catch (ClassNotFoundException ignored) {
-            // Iris is not installed; the mod remains safe to run without it.
+            LOGGER.info("Iris PBR loader registered; glow requires a LabPBR shader pack");
+        } catch (ClassNotFoundException missing) {
+            // Iris is not installed (or its PBR API moved): there will be NO glow.
+            LOGGER.warn("Iris PBR classes not found ({}): the suit will have no glow", missing.getMessage());
         } catch (ReflectiveOperationException | RuntimeException exception) {
             // Iris API changed or is incompatible: the mod is cosmetic, never crash the client.
             LOGGER.warn("Could not register the Iris PBR loader; glow disabled", exception);
