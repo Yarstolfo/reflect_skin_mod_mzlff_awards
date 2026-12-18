@@ -23,6 +23,45 @@ processResources {
     }
 }
 
+// LabPBR/Iris resolves a specular map from each selected texture identifier.
+// Keep one canonical skin + normal map in source control, then materialize the
+// 32 matching base/normal resource names only in the build output.
+tasks.named("processResources") {
+    doLast {
+        File textureOutput = destinationDirectory.get()
+                .dir("assets/reflective_suit/textures").asFile
+        File baseSkin = new File(textureOutput, "skin.png")
+        File baseNormal = new File(textureOutput, "skin_n.png")
+
+        if (!baseSkin.isFile() || !baseNormal.isFile()) {
+            throw new GradleException("Canonical skin.png and skin_n.png are required")
+        }
+
+        (0..31).each { index ->
+            String suffix = String.format(java.util.Locale.ROOT, "%02d", index)
+            new File(textureOutput, "skin_${suffix}.png").bytes = baseSkin.bytes
+            new File(textureOutput, "skin_${suffix}_n.png").bytes = baseNormal.bytes
+
+            // Some uploaded emission maps were missing (notably 27 and 28).
+            // Reuse the closest available level so these IDs never render magenta.
+            File specular = new File(textureOutput, "skin_${suffix}_s.png")
+            if (!specular.isFile()) {
+                List<Integer> available = (0..31).findAll { candidate ->
+                    new File(textureOutput,
+                            String.format(java.util.Locale.ROOT, "skin_%02d_s.png", candidate)).isFile()
+                }
+                if (available.isEmpty()) {
+                    throw new GradleException("No numbered LabPBR specular maps were found")
+                }
+                Integer nearest = available.min { candidate -> Math.abs(candidate - index) }
+                File fallback = new File(textureOutput,
+                        String.format(java.util.Locale.ROOT, "skin_%02d_s.png", nearest))
+                specular.bytes = fallback.bytes
+            }
+        }
+    }
+}
+
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 25
 }
