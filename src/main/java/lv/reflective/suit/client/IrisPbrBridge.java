@@ -61,13 +61,7 @@ public final class IrisPbrBridge {
                     return null;
                 }
 
-                try {
-                    loadTargetMaps(location, resources, consumer, consumerType);
-                } catch (Exception exception) {
-                    // A missing/malformed endpoint should not break Iris' normal
-                    // PBR loading path; fall back to the static _n/_s resources.
-                    invokeFallback(fallbackLoader, base, resources, consumer);
-                }
+                loadTargetMaps(location, resources, consumer, consumerType);
                 return null;
             };
 
@@ -114,32 +108,23 @@ public final class IrisPbrBridge {
         NativeImage normalImage = read(resources, normalId);
         NativeImage darkImage = read(resources, darkId);
         NativeImage brightImage = read(resources, brightId);
-        DynamicTexture normalTexture = null;
-        DynamicTexture specularTexture = null;
-        boolean handedOff = false;
+        boolean handedOffNormal = false;
         try {
-            normalTexture = new DynamicTexture(
+            DynamicTexture normalTexture = new DynamicTexture(
                     () -> "Reflective Suit normal map", normalImage);
-            specularTexture = DynamicSpecularMap.create(
-                    darkImage, brightImage, ClientEmissionState.get());
-
             consumerType.getMethod("acceptNormalTexture", AbstractTexture.class)
                     .invoke(consumer, normalTexture);
+            handedOffNormal = true;
+
+            DynamicTexture specularTexture = DynamicSpecularMap.create(
+                    darkImage, brightImage, ClientEmissionState.get());
             consumerType.getMethod("acceptSpecularTexture", AbstractTexture.class)
                     .invoke(consumer, specularTexture);
-            handedOff = true;
         } catch (InvocationTargetException exception) {
             throw unwrap(exception);
         } finally {
-            if (!handedOff) {
-                if (normalTexture != null) {
-                    normalTexture.close();
-                } else if (!normalImage.isClosed()) {
-                    normalImage.close();
-                }
-                if (specularTexture != null) {
-                    specularTexture.close();
-                }
+            if (!handedOffNormal && !normalImage.isClosed()) {
+                normalImage.close();
             }
             if (!darkImage.isClosed()) {
                 darkImage.close();
