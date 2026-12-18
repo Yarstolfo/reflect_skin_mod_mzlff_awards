@@ -3,14 +3,18 @@
   "id": "reflective_suit",
   "version": "${version}",
   "name": "Reflective Suit Skin",
-  "description": "Light-responsive LabPBR skin. Server part syncs light to all clients.",
+  "description": "Client-only light-responsive LabPBR skin. No server mod required.",
   "authors": ["owner"],
-  "environment": "*",
+  "environment": "client",
   "entrypoints": {
-    "main": ["lv.reflective.suit.ReflectiveSuitMod"],
     "client": ["lv.reflective.suit.client.ReflectiveSuitClient"]
   },
-  "mixins": ["reflective_suit.mixins.json"],
+  "mixins": [
+    {
+      "config": "reflective_suit.mixins.json",
+      "environment": "client"
+    }
+  ],
   "depends": {
     "fabricloader": ">=0.19.5",
     "fabric-api": ">=0.168.0",
