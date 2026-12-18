@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "reflective_suit",
+  "version": "${version}",
+  "name": "Reflective Suit Skin",
+  "description": "Подменяет скин одного UUID на встроенный ресурсный скин с LabPBR-картами (серебряный костюм), чтобы Iris применял PBR.",
+  "authors": ["owner"],
+  "environment": "client",
+  "mixins": ["reflective_suit.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": ">=26.3 <26.4",
+    "java": ">=25"
+  }
+}
