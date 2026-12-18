@@ -88,7 +88,7 @@ public final class IrisPbrBridge {
             return;
         }
         Method load = fallback.getClass().getMethod(
-                "load", AbstractTexture.class, ResourceManager.class,
+                "load", SimpleTexture.class, ResourceManager.class,
                 Class.forName("net.irisshaders.iris.pbr.loader.PBRTextureLoader$PBRTextureConsumer"));
         try {
             load.invoke(fallback, base, resources, consumer);

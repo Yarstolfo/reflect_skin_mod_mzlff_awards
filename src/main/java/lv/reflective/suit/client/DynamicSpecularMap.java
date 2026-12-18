@@ -48,16 +48,11 @@ public final class DynamicSpecularMap {
             return;
         }
 
-        NativeImage output;
-        try {
-            output = texture.getPixels();
-            if (output.isClosed() || output.getWidth() != width || output.getHeight() != height) {
-                clearClosedTexture();
-                return;
-            }
-        } catch (IllegalStateException closedByIris) {
-            // Iris may close PBR holders during a resource reload.
-            clearClosedTexture();
+        NativeImage output = texture.getPixels();
+        if (output.isClosed() || output.getWidth() != width || output.getHeight() != height) {
+            texture = null;
+            darkPixels = null;
+            brightPixels = null;
             return;
         }
 
@@ -78,13 +73,6 @@ public final class DynamicSpecularMap {
 
         texture.upload();
         lastApplied = t;
-    }
-
-    private static void clearClosedTexture() {
-        texture = null;
-        darkPixels = null;
-        brightPixels = null;
-        lastApplied = Float.NaN;
     }
 
     private static float clamp01(float value) {
