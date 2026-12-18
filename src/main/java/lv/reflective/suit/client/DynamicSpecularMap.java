@@ -2,15 +2,37 @@ package lv.reflective.suit.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/** Runtime pixelwise LabPBR alpha blend backed by one live GPU texture. */
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Runtime pixelwise LabPBR alpha blend. Every texture handed to Iris is tracked,
+ * so a second Iris holder (pipeline/shader reload) is never left frozen.
+ */
 public final class DynamicSpecularMap {
-    private static int[] darkPixels;
-    private static int[] brightPixels;
-    private static int width;
-    private static int height;
-    private static DynamicTexture texture;
-    private static float lastApplied = Float.NaN;
+    private static final Logger LOGGER = LoggerFactory.getLogger("reflective_suit");
+
+    private static final class Live {
+        final DynamicTexture texture;
+        final int[] dark;
+        final int[] bright;
+        final int width;
+        final int height;
+        float lastApplied = Float.NaN;
+
+        Live(DynamicTexture texture, int[] dark, int[] bright, int width, int height) {
+            this.texture = texture;
+            this.dark = dark;
+            this.bright = bright;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    private static final List<Live> LIVE = new ArrayList<>();
 
     private DynamicSpecularMap() {
     }
@@ -21,58 +43,49 @@ public final class DynamicSpecularMap {
                 || darkImage.getHeight() != brightImage.getHeight()) {
             throw new IllegalArgumentException("LabPBR endpoint dimensions do not match");
         }
-
-        width = darkImage.getWidth();
-        height = darkImage.getHeight();
-        darkPixels = darkImage.getPixels();
-        brightPixels = brightImage.getPixels();
-
-        NativeImage output = new NativeImage(width, height, true);
-        texture = new DynamicTexture(() -> "Reflective Suit dynamic specular", output);
-        lastApplied = Float.NaN;
-        apply(brightness);
+        int w = darkImage.getWidth();
+        int h = darkImage.getHeight();
+        NativeImage output = new NativeImage(w, h, true);
+        DynamicTexture texture = new DynamicTexture(() -> "Reflective Suit dynamic specular", output);
+        Live live = new Live(texture, darkImage.getPixels(), brightImage.getPixels(), w, h);
+        LIVE.add(live);
+        LOGGER.info("Dynamic specular map created ({}x{}, live textures: {})", w, h, LIVE.size());
+        applyTo(live, clamp01(brightness));
         return texture;
     }
 
     public static synchronized void apply(float brightness) {
-        if (texture == null || darkPixels == null || brightPixels == null) {
+        if (LIVE.isEmpty()) {
             return;
         }
-
         float t = clamp01(brightness);
-        if (Float.isFinite(lastApplied) && Math.abs(lastApplied - t) < 1.0F / 254.0F) {
-            return;
-        }
-
-        NativeImage output;
-        try {
-            output = texture.getPixels();
-            if (output.isClosed() || output.getWidth() != width || output.getHeight() != height) {
-                clearClosedTexture();
-                return;
-            }
-        } catch (IllegalStateException closedByIris) {
-            clearClosedTexture();
-            return;
-        }
-
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int index = y * width + x;
-                output.setPixel(x, y,
-                        SpecularMapBlender.blendPixel(darkPixels[index], brightPixels[index], t));
-            }
-        }
-
-        texture.upload();
-        lastApplied = t;
+        LIVE.removeIf(live -> !applyTo(live, t));
     }
 
-    private static void clearClosedTexture() {
-        texture = null;
-        darkPixels = null;
-        brightPixels = null;
-        lastApplied = Float.NaN;
+    /** @return false when the texture was closed by Iris and must be dropped. */
+    private static boolean applyTo(Live live, float t) {
+        if (live.lastApplied == t) {
+            return true;
+        }
+        NativeImage output;
+        try {
+            output = live.texture.getPixels();
+            if (output == null || output.isClosed()
+                    || output.getWidth() != live.width || output.getHeight() != live.height) {
+                return false;
+            }
+        } catch (IllegalStateException closedByIris) {
+            return false;
+        }
+        for (int y = 0; y < live.height; y++) {
+            for (int x = 0; x < live.width; x++) {
+                int i = y * live.width + x;
+                output.setPixel(x, y, SpecularMapBlender.blendPixel(live.dark[i], live.bright[i], t));
+            }
+        }
+        live.texture.upload();
+        live.lastApplied = t;
+        return true;
     }
 
     private static float clamp01(float value) {
