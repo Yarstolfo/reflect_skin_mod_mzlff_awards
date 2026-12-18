@@ -1,7 +1,7 @@
 package lv.reflective.suit.mixin;
 
 import com.mojang.authlib.GameProfile;
-import java.util.UUID;
+import lv.reflective.suit.SuitLight;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
@@ -14,8 +14,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(PlayerInfo.class)
 public abstract class PlayerInfoMixin {
-    private static final UUID REFLECTIVE_SUIT_UUID =
-            UUID.fromString("76560887-f541-4096-a6a7-ebf90150e0f0");
     private static final ClientAsset.ResourceTexture REFLECTIVE_SUIT_SKIN =
             new ClientAsset.ResourceTexture(
                     Identifier.fromNamespaceAndPath("reflective_suit", "skin_00"));
@@ -25,7 +23,7 @@ public abstract class PlayerInfoMixin {
 
     @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
     private void reflectiveSuit$useDynamicSkin(CallbackInfoReturnable<PlayerSkin> cir) {
-        if (!REFLECTIVE_SUIT_UUID.equals(getProfile().id())) {
+        if (!SuitLight.OWNER.equals(getProfile().id())) {
             return;
         }
         PlayerSkin original = cir.getReturnValue();
