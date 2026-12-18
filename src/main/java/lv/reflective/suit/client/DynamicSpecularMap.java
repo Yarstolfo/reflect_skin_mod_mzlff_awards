@@ -54,6 +54,10 @@ public final class DynamicSpecularMap {
         return texture;
     }
 
+    public static synchronized int liveCount() {
+        return LIVE.size();
+    }
+
     public static synchronized void apply(float brightness) {
         if (LIVE.isEmpty()) {
             return;
