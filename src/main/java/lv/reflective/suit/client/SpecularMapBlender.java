@@ -1,55 +1,38 @@
 package lv.reflective.suit.client;
 
 /**
- * Pixel-wise LabPBR specular-map interpolation.
+ * Pixel-wise LabPBR specular-map interpolation (emission lives in the alpha byte).
  *
- * In LabPBR the alpha byte carries emissive strength. The lower 24 bits carry
- * other material properties and must not be changed by a light transition.
- * Pixels are represented in Minecraft's packed NativeImage integer format;
- * alpha is the high byte regardless of the ordering of the color bytes.
+ * LabPBR 1.3 emission: 0 = none, 1..254 = increasing strength, 255 = IGNORED (none).
+ * The dark endpoint (skin_00_s) stores 255 in the emissive area, which would mean
+ * "no glow" at the darkest light level. So for pixels that differ between the two
+ * endpoints, the dark endpoint is treated as 254 (maximum glow).
  */
 public final class SpecularMapBlender {
+    private static final int MAX_EMISSION = 254;
+
     private SpecularMapBlender() {
     }
 
-    /**
-     * Interpolates only emissive alpha. The dark endpoint supplies the RGB
-     * material channels unchanged; the bright endpoint supplies only alpha.
-     *
-     * @param darkPixel packed pixel from skin_00_s
-     * @param brightPixel packed pixel from skin_31_s
-     * @param brightness 0 = dark surroundings, 1 = bright surroundings
-     */
     public static int blendPixel(int darkPixel, int brightPixel, float brightness) {
         float t = clamp01(brightness);
         int darkEmission = darkPixel >>> 24;
         int brightEmission = brightPixel >>> 24;
-        int emission = Math.round(darkEmission + (brightEmission - darkEmission) * t);
+
+        int emission;
+        if (darkEmission == brightEmission) {
+            emission = darkEmission; // non-emissive area, untouched
+        } else {
+            if (darkEmission > MAX_EMISSION) {
+                darkEmission = MAX_EMISSION;
+            }
+            if (brightEmission > MAX_EMISSION) {
+                brightEmission = MAX_EMISSION;
+            }
+            emission = Math.round(darkEmission + (brightEmission - darkEmission) * t);
+        }
+        // RGB material channels come from the dark endpoint unchanged.
         return (darkPixel & 0x00FFFFFF) | (emission << 24);
-    }
-
-    /**
-     * Blends two same-sized packed pixel arrays into {@code output}.
-     * No texture variants or intermediate images are generated or retained.
-     */
-    public static void blendPixels(
-            int[] darkPixels,
-            int[] brightPixels,
-            int[] output,
-            float brightness) {
-        if (darkPixels.length != brightPixels.length || darkPixels.length != output.length) {
-            throw new IllegalArgumentException("Specular endpoint images must have identical dimensions");
-        }
-
-        float t = clamp01(brightness);
-        for (int i = 0; i < darkPixels.length; i++) {
-            int dark = darkPixels[i];
-            int bright = brightPixels[i];
-            int darkEmission = dark >>> 24;
-            int brightEmission = bright >>> 24;
-            int emission = Math.round(darkEmission + (brightEmission - darkEmission) * t);
-            output[i] = (dark & 0x00FFFFFF) | (emission << 24);
-        }
     }
 
     private static float clamp01(float value) {

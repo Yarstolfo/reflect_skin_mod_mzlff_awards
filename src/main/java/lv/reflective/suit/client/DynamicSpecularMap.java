@@ -59,14 +59,8 @@ public final class DynamicSpecularMap {
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int index = y * width + x;
-                int dark = darkPixels[index];
-                int bright = brightPixels[index];
-                int darkEmission = dark >>> 24;
-                int brightEmission = bright >>> 24;
-                int emission = Math.round(darkEmission + (brightEmission - darkEmission) * t);
-
-                // LabPBR emissive strength is in alpha; preserve RGB material data.
-                output.setPixel(x, y, (dark & 0x00FFFFFF) | (emission << 24));
+                output.setPixel(x, y,
+                        SpecularMapBlender.blendPixel(darkPixels[index], brightPixels[index], t));
             }
         }
 

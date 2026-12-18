@@ -5,9 +5,8 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.LightLayer;
 
-/** Client-local block/sky light sampling and smoothing for the target player's skin. */
+/** Client-local light sampling (block + time-adjusted sky) and smoothing for the target player's skin. */
 public final class ClientEmissionState {
     private static final UUID TARGET_UUID =
             UUID.fromString("76560887-f541-4096-a6a7-ebf90150e0f0");
@@ -41,11 +40,9 @@ public final class ClientEmissionState {
                             player.getY() + player.getBbHeight() * 0.5,
                             player.getZ());
 
-                    int blockLight = client.level.getBrightness(LightLayer.BLOCK, samplePos);
-                    int skyLight = client.level.getBrightness(LightLayer.SKY, samplePos);
-
-                    // Use the stronger of block light and sky light.
-                    int effectiveLight = Math.max(blockLight, skyLight);
+                    // Raw sky light is adjusted for time of day and weather here.
+                    int effectiveLight = client.level.getRawBrightness(
+                            samplePos, client.level.getSkyDarken());
                     targetBrightness = Math.max(0, Math.min(15, effectiveLight)) / 15.0F;
                     break;
                 }
