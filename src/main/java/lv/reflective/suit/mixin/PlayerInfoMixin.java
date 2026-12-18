@@ -8,6 +8,7 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.LightLayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerSkin;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,9 +19,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * For one UUID, selects one of 32 LabPBR skin variants.
- * Dark surroundings produce strong white emission; bright surroundings retain
- * the original grey appearance. The selected light level is temporally smoothed.
+ * Selects one of the LabPBR emission levels for the configured player.
+ * The base skin pixels remain the original grey; only the PBR emission map
+ * changes with local illumination.
  */
 @Mixin(PlayerInfo.class)
 public abstract class PlayerInfoMixin {
@@ -29,6 +30,12 @@ public abstract class PlayerInfoMixin {
     private static final UUID REFLECTIVE_SUIT_UUID =
             UUID.fromString("76560887-f541-4096-a6a7-ebf90150e0f0");
 
+    /*
+     * LabPBR stores emission in a separate _s texture. Each level therefore
+     * needs its own resource identifier even though all base skin PNGs share
+     * the same image/blob. These are emission-map variants, not 32 different
+     * player skins.
+     */
     @Unique
     private static final int REFLECTIVE_SUIT_VARIANT_COUNT = 32;
 
@@ -36,7 +43,7 @@ public abstract class PlayerInfoMixin {
     private static final ClientAsset.ResourceTexture[] REFLECTIVE_SUIT_VARIANTS =
             reflectiveSuit$createVariants();
 
-    // Approximate response time: about 1 second to settle after a large light change.
+    // Exponential smoothing time constant. Larger values make transitions slower.
     @Unique
     private static final double REFLECTIVE_SUIT_SMOOTHING_SECONDS = 0.35;
 
@@ -75,10 +82,18 @@ public abstract class PlayerInfoMixin {
     }
 
     /**
-     * Minecraft brightness is 0..15. It includes sky and block light, so daytime
-     * remains bright even when the block-light level is zero. Low light maps to
-     * stronger emission; high light maps to the original, non-emissive grey.
+     * Uses local block light plus sky light after the world's sky-darkening
+     * adjustment. This keeps daytime underground/dim interiors dark while
+     * preserving bright daylight outdoors. The result is clamped to 0..15.
      */
+    @Unique
+    private static int reflectiveSuit$sampleLight(ClientLevel level, BlockPos pos) {
+        int blockLight = level.getBrightness(LightLayer.BLOCK, pos);
+        int skyLight = level.getBrightness(LightLayer.SKY, pos);
+        int effectiveSkyLight = Math.max(0, skyLight - level.getSkyDarken());
+        return Math.max(blockLight, effectiveSkyLight);
+    }
+
     @Unique
     private static int reflectiveSuit$variant() {
         ClientLevel level = Minecraft.getInstance().level;
@@ -92,8 +107,7 @@ public abstract class PlayerInfoMixin {
         }
 
         BlockPos pos = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
-        int targetLight = level.getRawBrightness(pos, level.getSkyDarken());
-        targetLight = Math.max(0, Math.min(15, targetLight));
+        int targetLight = Math.max(0, Math.min(15, reflectiveSuit$sampleLight(level, pos)));
 
         long now = System.nanoTime();
         if (reflectiveSuit$smoothedLight < 0.0F || reflectiveSuit$lastUpdateNanos == 0L) {
