@@ -10,7 +10,7 @@ public final class ReflectiveSuitClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientPlayNetworking.registerGlobalReceiver(EmissionPayload.TYPE,
-                (payload, context) -> ClientEmissionState.set(payload.emission()));
+                (payload, context) -> ClientEmissionState.set(payload.brightness()));
 
         // Register after client mods, including Iris, have initialized.
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> IrisPbrBridge.register());
