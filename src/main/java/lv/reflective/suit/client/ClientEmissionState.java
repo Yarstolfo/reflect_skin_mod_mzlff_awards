@@ -44,8 +44,8 @@ public final class ClientEmissionState {
                     int blockLight = client.level.getBrightness(LightLayer.BLOCK, samplePos);
                     int skyLight = client.level.getBrightness(LightLayer.SKY, samplePos);
 
-                    // Block light has priority. When it is absent, use sky light instead.
-                    int effectiveLight = blockLight > 0 ? blockLight : skyLight;
+                    // Use the stronger of block light and sky light.
+                    int effectiveLight = Math.max(blockLight, skyLight);
                     targetBrightness = Math.max(0, Math.min(15, effectiveLight)) / 15.0F;
                     break;
                 }
