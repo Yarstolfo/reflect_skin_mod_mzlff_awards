@@ -1,3 +1,6 @@
+import javax.imageio.ImageIO
+import java.awt.image.BufferedImage
+
 plugins {
     id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
     id 'maven-publish'
@@ -23,39 +26,70 @@ processResources {
     }
 }
 
-// LabPBR/Iris resolves a specular map from each selected texture identifier.
-// Keep one canonical skin + normal map in source control, then materialize the
-// 32 matching base/normal resource names only in the build output.
+// Build 256 pixel-wise interpolated LabPBR emission maps from the two endpoint
+// maps. Runtime then selects the closest 8-bit blend level from local light.
 tasks.named("processResources") {
     doLast {
         File textureOutput = new File(destinationDir, "assets/reflective_suit/textures")
         File baseSkin = new File(textureOutput, "skin.png")
         File baseNormal = new File(textureOutput, "skin_n.png")
+        File darkSpecular = new File(textureOutput, "skin_00_s.png")
+        File brightSpecular = new File(textureOutput, "skin_31_s.png")
 
         if (!baseSkin.isFile() || !baseNormal.isFile()) {
             throw new GradleException("Canonical skin.png and skin_n.png are required")
         }
+        if (!darkSpecular.isFile() || !brightSpecular.isFile()) {
+            throw new GradleException("Both endpoint maps skin_00_s.png and skin_31_s.png are required")
+        }
 
-        (0..31).each { index ->
-            String suffix = String.format(java.util.Locale.ROOT, "%02d", index)
-            new File(textureOutput, "skin_${suffix}.png").bytes = baseSkin.bytes
-            new File(textureOutput, "skin_${suffix}_n.png").bytes = baseNormal.bytes
+        BufferedImage darkMap = ImageIO.read(darkSpecular)
+        BufferedImage brightMap = ImageIO.read(brightSpecular)
+        if (darkMap == null || brightMap == null
+                || darkMap.width != brightMap.width || darkMap.height != brightMap.height) {
+            throw new GradleException("Endpoint specular maps must be readable and have identical dimensions")
+        }
 
-            // Some uploaded emission maps were missing (notably 27 and 28).
-            // Reuse the closest available level so these IDs never render magenta.
-            File specular = new File(textureOutput, "skin_${suffix}_s.png")
-            if (!specular.isFile()) {
-                List<Integer> available = (0..31).findAll { candidate ->
-                    new File(textureOutput,
-                            String.format(java.util.Locale.ROOT, "skin_%02d_s.png", candidate)).isFile()
+        byte[] baseSkinBytes = baseSkin.bytes
+        byte[] baseNormalBytes = baseNormal.bytes
+
+        // Remove legacy 2-digit resources from the processed output. The source
+        // files remain untouched in Git; only 3-digit 8-bit blend levels ship.
+        textureOutput.eachFile { file ->
+            if (file.name ==~ /skin_\\d+(_n|_s)?\\.png/) {
+                file.delete()
+            }
+        }
+
+        (0..255).each { index ->
+            float amount = index / 255.0f
+            BufferedImage blended = new BufferedImage(
+                    darkMap.width, darkMap.height, BufferedImage.TYPE_INT_ARGB)
+
+            for (int y = 0; y < darkMap.height; y++) {
+                for (int x = 0; x < darkMap.width; x++) {
+                    int darkPixel = darkMap.getRGB(x, y)
+                    int brightPixel = brightMap.getRGB(x, y)
+
+                    int a = Math.round(((darkPixel >>> 24) & 0xFF) * (1.0f - amount)
+                            + ((brightPixel >>> 24) & 0xFF) * amount)
+                    int r = Math.round(((darkPixel >>> 16) & 0xFF) * (1.0f - amount)
+                            + ((brightPixel >>> 16) & 0xFF) * amount)
+                    int g = Math.round(((darkPixel >>> 8) & 0xFF) * (1.0f - amount)
+                            + ((brightPixel >>> 8) & 0xFF) * amount)
+                    int b = Math.round((darkPixel & 0xFF) * (1.0f - amount)
+                            + (brightPixel & 0xFF) * amount)
+
+                    blended.setRGB(x, y, (a << 24) | (r << 16) | (g << 8) | b)
                 }
-                if (available.isEmpty()) {
-                    throw new GradleException("No numbered LabPBR specular maps were found")
-                }
-                Integer nearest = available.min { candidate -> Math.abs(candidate - index) }
-                File fallback = new File(textureOutput,
-                        String.format(java.util.Locale.ROOT, "skin_%02d_s.png", nearest))
-                specular.bytes = fallback.bytes
+            }
+
+            String suffix = String.format(java.util.Locale.ROOT, "%03d", index)
+            new File(textureOutput, "skin_${suffix}.png").bytes = baseSkinBytes
+            new File(textureOutput, "skin_${suffix}_n.png").bytes = baseNormalBytes
+            File outputMap = new File(textureOutput, "skin_${suffix}_s.png")
+            if (!ImageIO.write(blended, "PNG", outputMap)) {
+                throw new GradleException("Could not write generated map ${outputMap.name}")
             }
         }
     }
