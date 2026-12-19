@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Registers the exact runtime texture class before Iris performs its exact-key lookup. */
+/** Registers only the concrete runtime class used by the suit skin texture. */
 @Mixin(TextureManager.class)
 public abstract class TextureManagerMixin {
     @Inject(method = "getTexture", at = @At("RETURN"))
@@ -17,7 +17,7 @@ public abstract class TextureManagerMixin {
             Identifier id, CallbackInfoReturnable<AbstractTexture> cir) {
         AbstractTexture texture = cir.getReturnValue();
         if (texture != null) {
-            IrisPbrBridge.registerTextureClass(texture.getClass());
+            IrisPbrBridge.registerTextureClass(id, texture.getClass());
         }
     }
 }
