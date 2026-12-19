@@ -15,6 +15,8 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Optional Iris integration. Registers against the concrete texture classes Iris looks up. */
 public final class IrisPbrBridge {
@@ -25,6 +27,7 @@ public final class IrisPbrBridge {
     private static volatile Class<?> loaderType;
     private static volatile Class<?> consumerType;
     private static volatile Object fallbackLoader;
+    private static final Set<Class<?>> REGISTERED_CLASSES = ConcurrentHashMap.newKeySet();
 
     private IrisPbrBridge() {}
 
@@ -51,13 +54,20 @@ public final class IrisPbrBridge {
      * Iris 1.12 resolves loaders by exact runtime class, not by superclass.
      * TextureManagerMixin calls this as soon as the real texture object is obtained.
      */
-    public static void registerTextureClass(Class<?> textureClass) {
+    public static void registerTextureClass(Identifier id, Class<?> textureClass) {
+        // Never replace Iris loaders for unrelated textures (atlases, fonts, mods, etc.).
+        if (!isTarget(id)) return;
+        registerTextureClass(textureClass);
+    }
+
+    private static void registerTextureClass(Class<?> textureClass) {
         Object currentRegistry = registry;
         Class<?> currentLoaderType = loaderType;
         if (currentRegistry == null || currentLoaderType == null
                 || textureClass == null || !AbstractTexture.class.isAssignableFrom(textureClass)) {
             return;
         }
+        if (!REGISTERED_CLASSES.add(textureClass)) return;
         try {
             InvocationHandler handler = (proxy, method, args) -> {
                 if (method.getDeclaringClass() == Object.class) {
@@ -105,6 +115,7 @@ public final class IrisPbrBridge {
                     .invoke(currentRegistry, textureClass, loader);
             LOGGER.info("Registered Iris PBR loader for texture class {}", textureClass.getName());
         } catch (ReflectiveOperationException | RuntimeException exception) {
+            REGISTERED_CLASSES.remove(textureClass);
             LOGGER.warn("Could not register Iris PBR loader for {}", textureClass.getName(), exception);
         }
     }
