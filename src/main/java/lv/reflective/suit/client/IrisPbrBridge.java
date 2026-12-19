@@ -88,8 +88,8 @@ public final class IrisPbrBridge {
                 if (!(base instanceof ReloadableTexture reloadable)) {
                     return null;
                 }
-                Identifier location = reloadable.resourceId();
-                if (!isTarget(location)) {
+                Identifier location = canonicalTarget(reloadable.resourceId());
+                if (location == null) {
                     if (base instanceof SimpleTexture simple) {
                         invokeFallback(fallbackLoader, simple, resources, consumer);
                     }
@@ -121,8 +121,24 @@ public final class IrisPbrBridge {
     }
 
     private static boolean isTarget(Identifier location) {
-        return TARGET_NAMESPACE.equals(location.getNamespace())
-                && TARGET_PATH.equals(location.getPath());
+        return canonicalTarget(location) != null;
+    }
+
+    /**
+     * ClientAsset.ResourceTexture uses the logical id "skin_00", while the
+     * corresponding resource and Iris PBR companions live under textures/*.png.
+     * Normalize both forms before checking/loading the PBR companions.
+     */
+    private static Identifier canonicalTarget(Identifier location) {
+        if (location == null || !TARGET_NAMESPACE.equals(location.getNamespace())) {
+            return null;
+        }
+        String path = location.getPath();
+        if ("skin_00".equals(path) || "textures/skin_00".equals(path)
+                || TARGET_PATH.equals(path)) {
+            return Identifier.fromNamespaceAndPath(TARGET_NAMESPACE, TARGET_PATH);
+        }
+        return null;
     }
 
     private static void invokeFallback(
