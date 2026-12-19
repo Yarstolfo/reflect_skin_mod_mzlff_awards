@@ -10,17 +10,21 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Registers the concrete runtime class using the resource ID owned by the texture. */
+/** Registers the exact runtime texture class for both logical and resolved skin IDs. */
 @Mixin(TextureManager.class)
 public abstract class TextureManagerMixin {
     @Inject(method = "getTexture", at = @At("RETURN"))
     private void reflectiveSuit$registerTextureClass(
             Identifier id, CallbackInfoReturnable<AbstractTexture> cir) {
         AbstractTexture texture = cir.getReturnValue();
-        if (texture instanceof ReloadableTexture reloadable) {
-            // ClientAsset identifiers (e.g. reflective_suit:skin_00) are not
-            // necessarily the resource path (reflective_suit:textures/skin_00.png).
-            IrisPbrBridge.registerTextureClass(reloadable.resourceId(), texture.getClass());
+        if (texture != null) {
+            // ClientAsset.ResourceTexture commonly uses the logical ID
+            // reflective_suit:skin_00 rather than textures/skin_00.png.
+            IrisPbrBridge.registerTextureClass(id, texture.getClass());
+            if (texture instanceof ReloadableTexture reloadable) {
+                IrisPbrBridge.registerTextureClass(
+                        reloadable.resourceId(), texture.getClass());
+            }
         }
     }
 }
