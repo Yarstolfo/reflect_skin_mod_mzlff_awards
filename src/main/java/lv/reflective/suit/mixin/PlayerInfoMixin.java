@@ -19,11 +19,13 @@ public abstract class PlayerInfoMixin {
 
     @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
     private void reflectiveSuit$useDynamicSkin(CallbackInfoReturnable<PlayerSkin> cir) {
-        if (!SuitLight.isOwner(getProfile().id(), getProfile().getName())) return;
+        GameProfile profile = getProfile();
+        if (!SuitLight.isOwner(profile.getId(), profile.getName())) return;
         if (!reflectiveSuit$logged) {
             reflectiveSuit$logged = true;
             LoggerFactory.getLogger("reflective_suit").info(
-                    "[debug] PlayerInfo.getSkin swapped for owner profile {}", getProfile().id());
+                    "[debug] PlayerInfo.getSkin swapped for owner profile {} ({})",
+                    profile.getId(), profile.getName());
         }
         cir.setReturnValue(SuitSkin.swap(cir.getReturnValue()));
     }
