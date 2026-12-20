@@ -1,23 +1,30 @@
 package lv.reflective.suit.client;
 
-import net.minecraft.core.ClientAsset;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.Locale;
 
 /** Shared skin swap used by every mixin layer that can expose the owner's skin. */
 public final class SuitSkin {
-    private static final ClientAsset.ResourceTexture TEXTURE =
-            new ClientAsset.ResourceTexture(
-                    Identifier.fromNamespaceAndPath("reflective_suit", "skin_00"));
+    public static final ResourceLocation TEXTURE =
+            ResourceLocation.fromNamespaceAndPath("reflective_suit", "textures/skin_00.png");
+
+    private static final String FORCED_MODEL =
+            System.getProperty("reflective_suit.model", "").trim().toLowerCase(Locale.ROOT);
 
     private SuitSkin() {}
 
     public static PlayerSkin swap(PlayerSkin original) {
-        return new PlayerSkin(
-                TEXTURE,
-                original.cape(),
-                original.elytra(),
-                original.model(),
-                original.secure());
+        PlayerSkin.Model model = switch (FORCED_MODEL) {
+            case "wide" -> PlayerSkin.Model.WIDE;
+            case "slim" -> PlayerSkin.Model.SLIM;
+            default -> original != null ? original.model() : PlayerSkin.Model.WIDE;
+        };
+        if (original == null) {
+            return new PlayerSkin(TEXTURE, null, null, null, model, true);
+        }
+        return new PlayerSkin(TEXTURE, null, original.capeTexture(), original.elytraTexture(),
+                model, original.secure());
     }
 }
