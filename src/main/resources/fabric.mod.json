@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "mosaic_core",
+  "id": "vertex_api",
   "version": "${version}",
-  "name": "Mosaic Core",
+  "name": "Vertex API",
   "description": "A lightweight client-side rendering compatibility component.",
   "authors": ["owner"],
   "environment": "client",
