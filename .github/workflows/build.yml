@@ -10,9 +10,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.10.2
-      - run: gradle build --stacktrace
+      - run: chmod +x gradlew
+      - run: ./gradlew build --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: reflective-suit-skin-1.21.1
