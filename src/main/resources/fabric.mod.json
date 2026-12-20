@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "reflective_suit",
+  "id": "mosaic_core",
   "version": "${version}",
-  "name": "Reflective Suit Skin",
-  "description": "Client-only light-responsive LabPBR skin. No server mod required.",
+  "name": "Mosaic Core",
+  "description": "A lightweight client-side rendering compatibility component.",
   "authors": ["owner"],
   "environment": "client",
   "entrypoints": { "client": ["lv.reflective.suit.client.ReflectiveSuitClient"] },
