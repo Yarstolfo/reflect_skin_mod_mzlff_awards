@@ -6,22 +6,13 @@
   "description": "Client-only light-responsive LabPBR skin. No server mod required.",
   "authors": ["owner"],
   "environment": "client",
-  "entrypoints": {
-    "client": ["lv.reflective.suit.client.ReflectiveSuitClient"]
-  },
-  "mixins": [
-    {
-      "config": "reflective_suit.mixins.json",
-      "environment": "client"
-    }
-  ],
+  "entrypoints": { "client": ["lv.reflective.suit.client.ReflectiveSuitClient"] },
+  "mixins": [{ "config": "reflective_suit.mixins.json", "environment": "client" }],
   "depends": {
-    "fabricloader": ">=0.16.10",
+    "fabricloader": ">=0.16.0",
     "fabric-api": ">=0.116.0",
-    "minecraft": "~1.21.1",
+    "minecraft": "1.21.1",
     "java": ">=21"
   },
-  "suggests": {
-    "iris": ">=1.8.0"
-  }
+  "suggests": { "iris": ">=1.8.0" }
 }
